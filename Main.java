@@ -33,8 +33,7 @@ public class Main {
         run_shell_command("gcc -E -P " + inputFile + " -o " + preprocessedFile);
 
 
-        //gcc -E -P INPUT_FILE -o PREPROCESSED_FILE
-
+        //TODO implement an entire C compiler for this step
         File myFile = new File(preprocessedFile);
         if (myFile.delete()) {
             System.out.println("Deleted the file: " + myFile.getName());
