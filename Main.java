@@ -21,6 +21,9 @@ public class Main {
         SEMICOLON
     }
 
+    enum Mode {LEX, PARSE, COMPILE}
+
+
     private static final EnumMap<TokenType, Pattern> TOKEN_PATTERNS = createTokenPatterns();
 
     private static EnumMap<TokenType, Pattern> createTokenPatterns() {
@@ -47,7 +50,7 @@ public class Main {
 
     private static List<Token> tokenize(Path inputFile) throws IOException {
         String source = Files.readString(inputFile);
-        List<Token> tokens = new java.util.ArrayList<>();s
+        List<Token> tokens = new java.util.ArrayList<>();
         int position = 0;
 
         while (position < source.length()) {
@@ -96,11 +99,16 @@ public class Main {
             return Path.of(args[0]);
         }
         if (args.length == 2 && args[0].equals("--lex")) {
+            mode = Mode.LEX;
+            return Path.of(args[1]);
+        }
+        if (args.length == 2 && args[0].equals("--parse")) { 
+            mode = Mode.PARSE;
             return Path.of(args[1]);
         }
         throw new IllegalArgumentException("Usage: mycc [--lex] input.c");
     }
-
+    private static Mode mode = Mode.COMPILE;
     public static void main(String[] args) {
         Path inputFile;
         try {
@@ -126,7 +134,12 @@ public class Main {
                 return;
             }
 
-            tokenize(preprocessedFile);
+            List <Token> tokens = tokenize(preprocessedFile);
+            switch (mode){
+                case LEX -> tokens.forEach(token -> System.out.println(token.type() + " " + token.value()));
+                case PARSE -> System.out.println(Parser.render(new Parser(tokens).parse(), 0));
+                case COMPILE -> new Parser(tokens).parse(); // for now, placehodler
+            }
         } catch (IOException e) {
             System.err.println("Compiler driver error: " + e.getMessage());
             System.exit(1);
@@ -146,6 +159,81 @@ public class Main {
             } catch (IOException e) {
                 System.err.println("Could not delete " + preprocessedFile + ": " + e.getMessage());
             }
+        }
+    }
+
+    private static final class Parser {
+        private final List<Token> tokens;
+        private int position;
+
+        Parser(List<Token> tokens) {
+            this.tokens = tokens;
+            this.position = 0;
+        }
+
+        Ast.Program parse() {
+            Ast.Program program = new Ast.Program(parseFunctionDefinition());
+
+            if (position != tokens.size()) {
+                throw new IllegalArgumentException("Unexpected token at position " + position);
+            }
+            return program;
+        }
+
+        private Ast.FunctionDefinition parseFunctionDefinition() {
+            expect(TokenType.INT);
+            Token name = expect(TokenType.IDENTIFIER);
+            expect(TokenType.OPEN_PAREN);
+            expect(TokenType.VOID);
+            expect(TokenType.CLOSE_PAREN);
+            expect(TokenType.OPEN_BRACE);
+            expect(TokenType.RETURN);
+            Token value = expect(TokenType.CONSTANT);
+            expect(TokenType.SEMICOLON);
+            expect(TokenType.CLOSE_BRACE);
+            return new Ast.FunctionDefinition(
+                    name.value(), new Ast.Return(new Ast.Constant(Integer.parseInt(value.value()))));
+        }
+
+        private Ast.Statement parseStatement() {
+            Token token = tokens.get(position);
+            if (token.type() == TokenType.RETURN) {
+                position++;
+                return new Ast.Return(parseExp());
+            }
+            throw new IllegalArgumentException("Unexpected token at position " + position);
+        }
+
+        private Ast.Exp parseExp() {
+            Token token = tokens.get(position);
+            if (token.type() == TokenType.CONSTANT) {
+                position++;
+                return new Ast.Constant(Integer.parseInt(token.value()));
+            }
+            throw new IllegalArgumentException("Unexpected token at position " + position);
+        }
+
+        private static String render(Ast node, int depth) {
+            String pad = "    ".repeat(depth + 1);
+            return switch (node) {
+                case Ast.Program p ->
+                        "Program(\n" + pad + render(p.function(), depth + 1) + ")";
+                case Ast.FunctionDefinition f ->
+                        "Function(\n"
+                        + pad + "name=\"" + f.name() + "\",\n"
+                        + pad + "body=" + render(f.body(), depth + 1) + ")";
+                case Ast.Return r ->
+                        "Return(\n" + pad + render(r.exp(), depth + 1) + ")";
+                case Ast.Constant c ->
+                        "Constant(" + c.value() + ")";
+            };
+    }
+
+        private Token expect(TokenType expectedType) {
+            if (position >= tokens.size() || tokens.get(position).type() != expectedType) {
+                throw new IllegalArgumentException("Expected " + expectedType + " at position " + position);
+            }
+            return tokens.get(position++);
         }
     }
 }
