@@ -1,11 +1,12 @@
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.List;
 
 public class Main {
     enum TokenType {
@@ -22,7 +23,6 @@ public class Main {
     }
 
     enum Mode {LEX, PARSE, COMPILE}
-
 
     private static final EnumMap<TokenType, Pattern> TOKEN_PATTERNS = createTokenPatterns();
 
@@ -48,9 +48,11 @@ public class Main {
 
     private record Token(TokenType type, String value, int position) {}
 
+    private record Invocation(Mode mode, Path inputFile) {}
+
     private static List<Token> tokenize(Path inputFile) throws IOException {
         String source = Files.readString(inputFile);
-        List<Token> tokens = new java.util.ArrayList<>();
+        List<Token> tokens = new ArrayList<>();
         int position = 0;
 
         while (position < source.length()) {
@@ -94,25 +96,30 @@ public class Main {
         return tokens;
     }
 
-    private static Path parseInputPath(String[] args) {
+    private static Invocation parseInvocation(String[] args) {
         if (args.length == 1) {
-            return Path.of(args[0]);
+            return new Invocation(Mode.COMPILE, Path.of(args[0]));
         }
-        if (args.length == 2 && args[0].equals("--lex")) {
-            mode = Mode.LEX;
-            return Path.of(args[1]);
+        if (args.length == 2) {
+            Mode mode = switch (args[0]) {
+                case "--lex" -> Mode.LEX;
+                case "--parse" -> Mode.PARSE;
+                default -> null;
+            };
+            if (mode != null) {
+                return new Invocation(mode, Path.of(args[1]));
+            }
         }
-        if (args.length == 2 && args[0].equals("--parse")) { 
-            mode = Mode.PARSE;
-            return Path.of(args[1]);
-        }
-        throw new IllegalArgumentException("Usage: mycc [--lex] input.c");
+        throw new IllegalArgumentException("Usage: mycc [--lex|--parse] input.c");
     }
-    private static Mode mode = Mode.COMPILE;
+
     public static void main(String[] args) {
+        Mode mode;
         Path inputFile;
         try {
-            inputFile = parseInputPath(args).toAbsolutePath().normalize();
+            Invocation invocation = parseInvocation(args);
+            mode = invocation.mode();
+            inputFile = invocation.inputFile().toAbsolutePath().normalize();
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
             System.exit(2);
@@ -134,11 +141,11 @@ public class Main {
                 return;
             }
 
-            List <Token> tokens = tokenize(preprocessedFile);
-            switch (mode){
+            List<Token> tokens = tokenize(preprocessedFile);
+            switch (mode) {
                 case LEX -> tokens.forEach(token -> System.out.println(token.type() + " " + token.value()));
                 case PARSE -> System.out.println(Parser.render(new Parser(tokens).parse(), 0));
-                case COMPILE -> new Parser(tokens).parse(); // for now, placehodler
+                case COMPILE -> new Parser(tokens).parse(); // placeholder until codegen exists
             }
         } catch (IOException e) {
             System.err.println("Compiler driver error: " + e.getMessage());
@@ -147,6 +154,10 @@ public class Main {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             System.err.println("Compiler driver interrupted.");
+            System.exit(1);
+            return;
+        } catch (SyntaxError e) {
+            System.err.println("Syntax error: " + e.getMessage());
             System.exit(1);
             return;
         } catch (IllegalArgumentException e) {
@@ -171,46 +182,47 @@ public class Main {
             this.position = 0;
         }
 
+        // <program> ::= <function>
         Ast.Program parse() {
             Ast.Program program = new Ast.Program(parseFunctionDefinition());
-
             if (position != tokens.size()) {
-                throw new IllegalArgumentException("Unexpected token at position " + position);
+                Token extra = tokens.get(position);
+                throw new SyntaxError("unexpected " + extra.type() + " '" + extra.value()
+                        + "' at position " + extra.position() + " after end of program");
             }
             return program;
         }
 
+        // <function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
         private Ast.FunctionDefinition parseFunctionDefinition() {
             expect(TokenType.INT);
-            Token name = expect(TokenType.IDENTIFIER);
+            String name = expect(TokenType.IDENTIFIER).value();
             expect(TokenType.OPEN_PAREN);
             expect(TokenType.VOID);
             expect(TokenType.CLOSE_PAREN);
             expect(TokenType.OPEN_BRACE);
-            expect(TokenType.RETURN);
-            Token value = expect(TokenType.CONSTANT);
-            expect(TokenType.SEMICOLON);
+            Ast.Statement body = parseStatement();
             expect(TokenType.CLOSE_BRACE);
-            return new Ast.FunctionDefinition(
-                    name.value(), new Ast.Return(new Ast.Constant(Integer.parseInt(value.value()))));
+            return new Ast.FunctionDefinition(name, body);
         }
 
+        // <statement> ::= "return" <exp> ";"
         private Ast.Statement parseStatement() {
-            Token token = tokens.get(position);
-            if (token.type() == TokenType.RETURN) {
-                position++;
-                return new Ast.Return(parseExp());
-            }
-            throw new IllegalArgumentException("Unexpected token at position " + position);
+            expect(TokenType.RETURN);
+            Ast.Exp value = parseExp();
+            expect(TokenType.SEMICOLON);
+            return new Ast.Return(value);
         }
 
+        // <exp> ::= <int>
         private Ast.Exp parseExp() {
-            Token token = tokens.get(position);
-            if (token.type() == TokenType.CONSTANT) {
-                position++;
+            Token token = expect(TokenType.CONSTANT);
+            try {
                 return new Ast.Constant(Integer.parseInt(token.value()));
+            } catch (NumberFormatException e) {
+                throw new SyntaxError("integer constant out of range: " + token.value()
+                        + " at position " + token.position());
             }
-            throw new IllegalArgumentException("Unexpected token at position " + position);
         }
 
         private static String render(Ast node, int depth) {
@@ -227,13 +239,25 @@ public class Main {
                 case Ast.Constant c ->
                         "Constant(" + c.value() + ")";
             };
-    }
+        }
 
         private Token expect(TokenType expectedType) {
-            if (position >= tokens.size() || tokens.get(position).type() != expectedType) {
-                throw new IllegalArgumentException("Expected " + expectedType + " at position " + position);
+            if (position >= tokens.size()) {
+                throw new SyntaxError("unexpected end of input, expected " + expectedType);
             }
-            return tokens.get(position++);
+            Token actual = tokens.get(position);
+            if (actual.type() != expectedType) {
+                throw new SyntaxError("expected " + expectedType + " but found " + actual.type()
+                        + " '" + actual.value() + "' at position " + actual.position());
+            }
+            position++;
+            return actual;
+        }
+    }
+
+    private static final class SyntaxError extends RuntimeException {
+        SyntaxError(String message) {
+            super(message);
         }
     }
 }
