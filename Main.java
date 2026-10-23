@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.List;
 
 public class Main {
     enum TokenType {
@@ -42,8 +43,11 @@ public class Main {
         return process.waitFor();
     }
 
-    private static void tokenize(Path inputFile) throws IOException {
+    private record Token(TokenType type, String value, int position) {}
+
+    private static List<Token> tokenize(Path inputFile) throws IOException {
         String source = Files.readString(inputFile);
+        List<Token> tokens = new java.util.ArrayList<>();s
         int position = 0;
 
         while (position < source.length()) {
@@ -81,9 +85,10 @@ public class Main {
                 throw new IllegalArgumentException(
                         "Unrecognized token at position " + position);
             }
-
+            tokens.add(new Token(bestType, bestValue, position));
             position += bestValue.length();
         }
+        return tokens;
     }
 
     private static Path parseInputPath(String[] args) {
