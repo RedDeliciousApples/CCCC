@@ -9,7 +9,7 @@ public sealed interface AssemblyAst {
     record FunctionDefinition(String name, List<Instruction> instructions) implements AssemblyAst {}
 
     sealed interface Instruction extends AssemblyAst {}
-    record Mov(String dest, String src) implements Instruction {}
+    record Mov(Operand src, Operand dest) implements Instruction {}
     record Ret() implements Instruction {}
 
     sealed interface Operand extends AssemblyAst {}

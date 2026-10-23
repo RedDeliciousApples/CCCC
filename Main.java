@@ -260,4 +260,24 @@ public class Main {
             super(message);
         }
     }
+
+    private static final class AstToAssemblyAstConverter {
+        /* conversions:
+
+        Program(function_definition) becomes Program(function_definition)
+
+        Function(name, body) becomes Function(name, instructions)
+
+        Return(exp) becomes Mov(exp, Register) Ret
+
+        Constant(int) becomes Imm(int) */
+        public static AssemblyAst convert(Ast node) {
+            return switch (node) {
+                case Ast.Program p -> new AssemblyAst.Program((AssemblyAst.FunctionDefinition) convert(p.function()));
+                case Ast.FunctionDefinition f -> new AssemblyAst.FunctionDefinition(f.name(), List.of());
+                case Ast.Return r -> new AssemblyAst.Mov((AssemblyAst.Operand) convert(r.exp()), new AssemblyAst.Register("rax"));
+                case Ast.Constant c -> new AssemblyAst.Imm(c.value());
+            };
+        }
+    }
 }
