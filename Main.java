@@ -145,7 +145,20 @@ public class Main {
             switch (mode) {
                 case LEX -> tokens.forEach(token -> System.out.println(token.type() + " " + token.value()));
                 case PARSE -> System.out.println(Parser.render(new Parser(tokens).parse(), 0));
-                case COMPILE -> new Parser(tokens).parse(); // placeholder until codegen exists
+                case COMPILE -> {
+                    Ast.Program ast = new Parser(tokens).parse();
+                    Path assemblyFile = inputFile.resolveSibling(
+                            inputFile.getFileName().toString().replaceFirst("\\.[^.]+$", "")
+                                    + ".s");
+                    Files.writeString(assemblyFile, Codegen.generate(ast));
+                    Path executableFile = inputFile.resolveSibling(
+                            inputFile.getFileName().toString().replaceFirst("\\.[^.]+$", ""));
+                    int linkStatus = runCommand(
+                            "gcc", assemblyFile.toString(), "-o", executableFile.toString());
+                    if (linkStatus != 0) {
+                        System.exit(linkStatus);
+                    }
+                }
             }
         } catch (IOException e) {
             System.err.println("Compiler driver error: " + e.getMessage());
@@ -274,9 +287,55 @@ public class Main {
         public static AssemblyAst convert(Ast node) {
             return switch (node) {
                 case Ast.Program p -> new AssemblyAst.Program((AssemblyAst.FunctionDefinition) convert(p.function()));
-                case Ast.FunctionDefinition f -> new AssemblyAst.FunctionDefinition(f.name(), List.of());
-                case Ast.Return r -> new AssemblyAst.Mov((AssemblyAst.Operand) convert(r.exp()), new AssemblyAst.Register("rax"));
+                case Ast.FunctionDefinition f -> new AssemblyAst.FunctionDefinition(
+                        f.name(), convertInstructions(f.body()));
+                case Ast.Return r -> new AssemblyAst.Mov(
+                        (AssemblyAst.Operand) convert(r.exp()),
+                        new AssemblyAst.Register("eax"));
                 case Ast.Constant c -> new AssemblyAst.Imm(c.value());
+            };
+        }
+
+        private static List<AssemblyAst.Instruction> convertInstructions(Ast.Statement statement) {
+            return switch (statement) {
+                case Ast.Return r -> List.of(
+                        (AssemblyAst.Instruction) convert(r),
+                        new AssemblyAst.Ret());
+            };
+        }
+    }
+
+    private static final class Codegen {
+        public static String generate(Ast ast) {
+            AssemblyAst.Program program = (AssemblyAst.Program) AstToAssemblyAstConverter.convert(ast);
+            AssemblyAst.FunctionDefinition function = program.function();
+            StringBuilder output = new StringBuilder();
+            output.append("\t.text\n")
+                    .append("\t.globl ").append(function.name()).append('\n')
+                    .append("\t.type ").append(function.name()).append(", @function\n")
+                    .append(function.name()).append(":\n");
+
+            for (AssemblyAst.Instruction instruction : function.instructions()) {
+                output.append(renderInstruction(instruction)).append('\n');
+            }
+            output.append("\t.size ").append(function.name()).append(", .-")
+                    .append(function.name()).append('\n')
+                    .append("\t.section .note.GNU-stack,\"\",@progbits\n");
+            return output.toString();
+        }
+
+        private static String renderInstruction(AssemblyAst.Instruction instruction) {
+            return switch (instruction) {
+                case AssemblyAst.Mov mov -> "\tmovl\t" + renderOperand(mov.src())
+                        + ", " + renderOperand(mov.dest());
+                case AssemblyAst.Ret ret -> "\tret";
+            };
+        }
+
+        private static String renderOperand(AssemblyAst.Operand operand) {
+            return switch (operand) {
+                case AssemblyAst.Imm imm -> "$" + imm.value();
+                case AssemblyAst.Register register -> "%" + register.name();
             };
         }
     }
