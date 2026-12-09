@@ -120,6 +120,10 @@ public class Main {
     }
 
     public static void main(String[] args) {
+        System.exit(run(args));
+    }
+
+    private static int run(String[] args) {
         Mode mode;
         Path inputFile;
         try {
@@ -128,14 +132,12 @@ public class Main {
             inputFile = invocation.inputFile().toAbsolutePath().normalize();
         } catch (IllegalArgumentException e) {
             System.err.println(e.getMessage());
-            System.exit(2);
-            return;
+            return 2;
         }
 
         if (!Files.isRegularFile(inputFile)) {
             System.err.println("Input file does not exist: " + inputFile);
-            System.exit(2);
-            return;
+            return 2;
         }
 
         Path preprocessedFile = inputFile.resolveSibling(inputFile.getFileName() + ".i");
@@ -143,8 +145,9 @@ public class Main {
             int preprocessStatus = runCommand(
                     "gcc", "-E", "-P", inputFile.toString(), "-o", preprocessedFile.toString());
             if (preprocessStatus != 0) {
+                System.err.println("Preprocessing failed with exit code " + preprocessStatus);
                 System.exit(preprocessStatus);
-                return;
+                return 2;
             }
 
             List<Token> tokens = tokenize(preprocessedFile);
@@ -162,27 +165,24 @@ public class Main {
                     int linkStatus = runCommand(
                             "gcc", assemblyFile.toString(), "-o", executableFile.toString());
                     if (linkStatus != 0) {
-                        System.exit(linkStatus);
+                        System.err.println("Linking failed with exit code " + linkStatus);
+                        return 2;
                     }
                 }
             }
         } catch (IOException e) {
             System.err.println("Compiler driver error: " + e.getMessage());
-            System.exit(1);
-            return;
+            return 1;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             System.err.println("Compiler driver interrupted.");
-            System.exit(1);
-            return;
+            return 1;
         } catch (SyntaxError e) {
             System.err.println("Syntax error: " + e.getMessage());
-            System.exit(1);
-            return;
+            return 1;
         } catch (IllegalArgumentException e) {
             System.err.println("Lexical error: " + e.getMessage());
-            System.exit(1);
-            return;
+            return 1;
         } finally {
             try {
                 Files.deleteIfExists(preprocessedFile);
