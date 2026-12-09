@@ -146,8 +146,7 @@ public class Main {
                     "gcc", "-E", "-P", inputFile.toString(), "-o", preprocessedFile.toString());
             if (preprocessStatus != 0) {
                 System.err.println("Preprocessing failed with exit code " + preprocessStatus);
-                System.exit(preprocessStatus);
-                return 2;
+                return preprocessStatus;
             }
 
             List<Token> tokens = tokenize(preprocessedFile);
@@ -166,10 +165,11 @@ public class Main {
                             "gcc", assemblyFile.toString(), "-o", executableFile.toString());
                     if (linkStatus != 0) {
                         System.err.println("Linking failed with exit code " + linkStatus);
-                        return 2;
+                        return linkStatus;
                     }
                 }
             }
+            return 0;
         } catch (IOException e) {
             System.err.println("Compiler driver error: " + e.getMessage());
             return 1;
