@@ -19,7 +19,10 @@ public class Main {
         CLOSE_PAREN,
         OPEN_BRACE,
         CLOSE_BRACE,
-        SEMICOLON
+        SEMICOLON,
+        TILDE,
+        HYPHEN,
+        DOUBLE_HYPHEN
     }
 
     enum Mode {LEX, PARSE, COMPILE}
@@ -38,6 +41,9 @@ public class Main {
         patterns.put(TokenType.OPEN_BRACE, Pattern.compile("\\{"));
         patterns.put(TokenType.CLOSE_BRACE, Pattern.compile("\\}"));
         patterns.put(TokenType.SEMICOLON, Pattern.compile(";"));
+        patterns.put(TokenType.TILDE, Pattern.compile("~"));
+        patterns.put(TokenType.HYPHEN, Pattern.compile("-"));
+        patterns.put(TokenType.DOUBLE_HYPHEN, Pattern.compile("--"));
         return patterns;
     }
 
