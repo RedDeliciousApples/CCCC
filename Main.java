@@ -25,7 +25,7 @@ public class Main {
         DOUBLE_HYPHEN
     }
 
-    enum Mode {LEX, PARSE, COMPILE}
+    enum Mode {LEX, PARSE, TACKY, COMPILE}
 
     private static final EnumMap<TokenType, Pattern> TOKEN_PATTERNS = createTokenPatterns();
 
@@ -110,6 +110,7 @@ public class Main {
             Mode mode = switch (args[0]) {
                 case "--lex" -> Mode.LEX;
                 case "--parse" -> Mode.PARSE;
+                case "--tacky" -> Mode.TACKY;
                 default -> null;
             };
             if (mode != null) {
@@ -153,6 +154,7 @@ public class Main {
             switch (mode) {
                 case LEX -> tokens.forEach(token -> System.out.println(token.type() + " " + token.value()));
                 case PARSE -> System.out.println(Parser.render(new Parser(tokens).parse(), 0));
+                case TACKY -> new TackyGenerator().generate(new Parser(tokens).parse()).function().body().forEach(System.out::println);
                 case COMPILE -> {
                     Ast.Program ast = new Parser(tokens).parse();
                     Path assemblyFile = inputFile.resolveSibling(
