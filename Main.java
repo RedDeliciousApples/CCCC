@@ -235,6 +235,23 @@ public class Main {
 
         // <exp> ::= <int> | <unop> <exp> | "(" <exp> ")"
         private Ast.Exp parseExp() {
+            Token token = peek();
+            if (token.type() == TokenType.HYPHEN || token.type() == TokenType.TILDE) {
+                return parseUnop();
+            } else if (token.type() == TokenType.OPEN_PAREN) {
+                expect(TokenType.OPEN_PAREN);
+                Ast.Exp exp = parseExp();
+                expect(TokenType.CLOSE_PAREN);
+                return exp;
+            }  else if (token.type() == TokenType.CONSTANT) {
+                return parseConstant();
+            } else {
+                throw new SyntaxError("expected expression but found " + token.type()
+                        + " '" + token.value() + "' at position " + token.position());
+            }
+        }
+
+        private Ast.Exp parseConstant() {
             Token token = expect(TokenType.CONSTANT);
             try {
                 return new Ast.Constant(Integer.parseInt(token.value()));
@@ -246,8 +263,17 @@ public class Main {
 
         //<unop> ::= "-" | "~"
         private Ast.Exp parseUnop() {
-            Token token = expect(TokenType.HYPHEN);
-            return new Ast.Negate(parseExp());
+            Token token = peek();
+            if (token.type() == TokenType.HYPHEN) {
+                expect(TokenType.HYPHEN);
+                return new Ast.Negate(parseExp());
+            } else if (token.type() == TokenType.TILDE) {
+                expect(TokenType.TILDE);
+                return new Ast.Complement(parseExp());
+            } else {
+                throw new SyntaxError("expected unary operator but found " + token.type()
+                        + " '" + token.value() + "' at position " + token.position());
+            }
         }
 
         private static String render(Ast node, int depth) {
@@ -263,6 +289,10 @@ public class Main {
                         "Return(\n" + pad + render(r.exp(), depth + 1) + ")";
                 case Ast.Constant c ->
                         "Constant(" + c.value() + ")";
+                case Ast.Complement c ->
+                        "Complement(\n" + pad + render(c.exp(), depth + 1) + ")";
+                case Ast.Negate n ->
+                        "Negate(\n" + pad + render(n.exp(), depth + 1) + ")";
             };
         }
 
@@ -277,6 +307,13 @@ public class Main {
             }
             position++;
             return actual;
+        }
+
+        private Token peek() {
+            if (position >= tokens.size()) {
+                throw new SyntaxError("unexpected end of input");
+            }
+            return tokens.get(position);
         }
     }
 
@@ -305,6 +342,9 @@ public class Main {
                         (AssemblyAst.Operand) convert(r.exp()),
                         new AssemblyAst.Register("eax"));
                 case Ast.Constant c -> new AssemblyAst.Imm(c.value());
+                // TODO: needs somewhere to hold intermediate values
+                case Ast.Unary u -> throw new UnsupportedOperationException(
+                        "code generation for unary operators is not implemented yet");
             };
         }
 
