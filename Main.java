@@ -233,7 +233,7 @@ public class Main {
             return new Ast.Return(value);
         }
 
-        // <exp> ::= <int>
+        // <exp> ::= <int> | <unop> <exp> | "(" <exp> ")"
         private Ast.Exp parseExp() {
             Token token = expect(TokenType.CONSTANT);
             try {
@@ -242,6 +242,12 @@ public class Main {
                 throw new SyntaxError("integer constant out of range: " + token.value()
                         + " at position " + token.position());
             }
+        }
+
+        //<unop> ::= "-" | "~"
+        private Ast.Exp parseUnop() {
+            Token token = expect(TokenType.HYPHEN);
+            return new Ast.Negate(parseExp());
         }
 
         private static String render(Ast node, int depth) {

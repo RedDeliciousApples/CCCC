@@ -11,4 +11,9 @@ public sealed interface Ast {
     // ASDL: exp = Constant(int)
     sealed interface Exp extends Ast {}
     record Constant(int value) implements Exp {}
+
+    //extend ast: exp = Constant(int) | Unary(unary_operator, exp)
+    sealed interface Unary extends Exp {}
+    record Complement(Exp exp) implements Unary {}
+    record Negate(Exp exp) implements Unary {}
 } 
